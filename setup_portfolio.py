@@ -1,4 +1,5 @@
 import json
+import math
 
 import config
 import data
@@ -20,6 +21,9 @@ def prompt_entries(prompt_label):
             shares = float(shares)
         except ValueError:
             print("  shares must be a number")
+            continue
+        if not math.isfinite(shares) or shares <= 0:
+            print("  shares must be more than zero")
             continue
         try:
             price = data.latest_price(ticker)
@@ -49,16 +53,25 @@ def prompt_candidates():
     return tickers
 
 
-def main():
-    holdings = prompt_entries("your current holdings")
-    with open(config.HOLDINGS_PATH, "w") as f:
-        json.dump(holdings, f, indent=1)
-    print(f"\nWrote {len(holdings)} holdings to {config.HOLDINGS_PATH}")
+def save_or_keep(entries, path, label):
+    if not entries:
+        try:
+            with open(path) as f:
+                existing = json.load(f)
+        except (FileNotFoundError, ValueError):
+            existing = []
+        if existing:
+            print(f"\nNothing entered, so the {len(existing)} {label} in {path} were kept. Delete that file to start over.")
+            return existing
+    with open(path, "w") as f:
+        json.dump(entries, f, indent=1)
+    print(f"\nWrote {len(entries)} {label} to {path}")
+    return entries
 
-    candidates = prompt_candidates()
-    with open(config.CANDIDATES_PATH, "w") as f:
-        json.dump(candidates, f, indent=1)
-    print(f"Wrote {len(candidates)} candidates to {config.CANDIDATES_PATH}")
+
+def main():
+    holdings = save_or_keep(prompt_entries("your current holdings"), config.HOLDINGS_PATH, "holdings")
+    candidates = save_or_keep(prompt_candidates(), config.CANDIDATES_PATH, "candidates")
 
     all_tickers = sorted(set([h["ticker"] for h in holdings] + candidates))
     if all_tickers:

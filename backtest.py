@@ -2,10 +2,22 @@ import json
 
 import numpy as np
 import pandas as pd
+from scipy import special, stats
 
 import config
 import data
 import stress_test
+
+
+def kupiec_p_value(breaches, tests, expected_rate):
+    if not tests:
+        return None
+
+    def log_likelihood(rate):
+        return special.xlogy(breaches, rate) + special.xlogy(tests - breaches, 1 - rate)
+
+    ratio = -2 * (log_likelihood(expected_rate) - log_likelihood(breaches / tests))
+    return float(stats.chi2.sf(max(ratio, 0.0), 1))
 
 
 def run_backtest(holdings_path=None, years=None, step_days=None, n_paths=None, n_seeds=None):
@@ -29,17 +41,24 @@ def run_backtest(holdings_path=None, years=None, step_days=None, n_paths=None, n
 
     results = {c: {"breaches": 0, "total": 0} for c in config.VAR_CONFIDENCE_LEVELS}
 
+    skipped = []
+
     for as_of in test_dates:
         history_idx = aligned_index[aligned_index <= as_of]
         future_idx = aligned_index[aligned_index > as_of][:config.HORIZON_DAYS]
-        if len(history_idx) < config.BACKTEST_MIN_HISTORY_DAYS or len(future_idx) < config.HORIZON_DAYS:
+        if len(history_idx) < config.BACKTEST_MIN_HISTORY_DAYS:
+            skipped.append({"date": as_of.date().isoformat(), "reason": "not enough shared price history"})
+            continue
+        if len(future_idx) < config.HORIZON_DAYS:
+            skipped.append({"date": as_of.date().isoformat(), "reason": "window runs past the last price"})
             continue
 
         truncated_returns = {t: returns_by_ticker[t].reindex(history_idx).dropna() for t in tickers}
         try:
             params = data.calibrate_from_returns(truncated_returns, tickers)
             inputs = stress_test.build_seed_invariant_inputs(tickers, params, config.HORIZON_DAYS)
-        except Exception:
+        except Exception as e:
+            skipped.append({"date": as_of.date().isoformat(), "reason": f"calibration failed: {e}"})
             continue
 
         pooled = np.concatenate([
@@ -57,13 +76,14 @@ def run_backtest(holdings_path=None, years=None, step_days=None, n_paths=None, n
             if -actual_portfolio_return > var:
                 results[c]["breaches"] += 1
 
-    summary = {}
+    summary = {"windows": {"attempted": len(test_dates), "tested": len(test_dates) - len(skipped), "skipped": skipped}}
     for c, r in results.items():
         summary[c] = {
             "tests": r["total"],
             "breaches": r["breaches"],
             "breach_rate": (r["breaches"] / r["total"]) if r["total"] else None,
             "expected_breach_rate": round(1 - c, 4),
+            "kupiec_p_value": kupiec_p_value(r["breaches"], r["total"], 1 - c),
         }
     return summary
 

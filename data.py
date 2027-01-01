@@ -1,5 +1,7 @@
 import json
+import math
 import os
+import sys
 from datetime import date, timedelta
 
 import requests
@@ -19,10 +21,14 @@ def risk_free_rate():
             timeout=10,
         )
         res.raise_for_status()
-        last_line = res.text.strip().splitlines()[-1]
-        _, value = last_line.split(",")
-        return float(value) / 100
-    except Exception:
+        for line in reversed(res.text.strip().splitlines()[1:]):
+            value = line.partition(",")[2].strip()
+            if value and value != ".":
+                return float(value) / 100
+        raise ValueError("no rate found in the FRED file")
+    except Exception as e:
+        print(f"WARNING: could not read the 3-month Treasury yield ({e}); "
+              f"using {config.RISK_FREE_RATE_FALLBACK:.2%} instead", file=sys.stderr)
         return config.RISK_FREE_RATE_FALLBACK
 
 
@@ -135,7 +141,7 @@ def calibrate_heston(returns, ticker=None):
     if kappa_raw <= 0 or theta_raw <= 0:
         label = ticker or "ticker"
         print(f"WARNING: {label} Heston AR(1) fit was non-stationary or gave invalid theta "
-              f"(kappa_raw={kappa_raw:.4g}, theta_raw={theta_raw:.4g}); clamped to floor values")
+              f"(kappa_raw={kappa_raw:.4g}, theta_raw={theta_raw:.4g}); clamped to floor values", file=sys.stderr)
 
     mean_v = float(v.mean())
     resid_var = float(np.var(residuals))
@@ -196,7 +202,7 @@ def calibrate_from_returns(returns_by_ticker, tickers):
         jump_returns_by_ticker[t] = jump_returns
         diffusive_by_ticker[t] = diffusive_returns
 
-    min_tickers = max(2, round(config.SYSTEMIC_JUMP_FRACTION * len(tickers)))
+    min_tickers = max(2, math.ceil(config.SYSTEMIC_JUMP_FRACTION * len(tickers) - 1e-9))
     shared_days = detect_shared_jump_days(
         {t: jr.index for t, jr in jump_returns_by_ticker.items()}, aligned_index, min_tickers
     )
@@ -241,6 +247,12 @@ def calibrate_from_returns(returns_by_ticker, tickers):
 def calibrate_universe(tickers):
     prices_by_ticker = fetch_prices_batch(tickers)
     returns_by_ticker = {t: log_returns(prices_by_ticker[t]) for t in tickers}
+    shared_days = len(common_index(returns_by_ticker))
+    longest = max(len(r) for r in returns_by_ticker.values())
+    if shared_days < 0.8 * longest:
+        shortest = min(returns_by_ticker, key=lambda t: len(returns_by_ticker[t]))
+        print(f"WARNING: {shortest} has the shortest price history, so the correlations and the market-wide jump "
+              f"rate use only the {shared_days} days every ticker shares, not {longest}", file=sys.stderr)
     return calibrate_from_returns(returns_by_ticker, tickers)
 
 

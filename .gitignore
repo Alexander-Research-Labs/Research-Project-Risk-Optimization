@@ -5,3 +5,4 @@ state/calibrated_params_bene.json
 __pycache__/
 *.pyc
 .env
+paper_figs/

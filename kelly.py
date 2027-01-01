@@ -49,6 +49,11 @@ def candidate_mu_sigma_rho(candidate, weights, params, risk_free_rate=0.0):
 
 
 def solve_kelly(mu_p, sigma_p, mu_c, sigma_c, rho_pc):
+    if sigma_p <= 0 or sigma_c <= 0 or abs(rho_pc) > 1 - 1e-9:
+        raise ValueError(
+            "The candidate moves exactly like the current portfolio (or one of them never moves), "
+            "so Kelly cannot size it separately. Pick a different candidate."
+        )
     sigma2 = np.array([
         [sigma_p ** 2, rho_pc * sigma_p * sigma_c],
         [rho_pc * sigma_p * sigma_c, sigma_c ** 2],
