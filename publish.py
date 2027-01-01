@@ -41,8 +41,10 @@ def get_access_token(email, password):
 
 def build_snapshot():
     holdings = stress_test.load_holdings()
-    weights, prices, total_value = stress_test.portfolio_weights(holdings)
+    portfolio = stress_test.portfolio_weights(holdings)
+    weights, prices, total_value = portfolio
     params = data.load_params()
+    risk_free_rate = data.risk_free_rate()
 
     portfolio_risk = {
         "10_day": stress_test.run_stress_test(weights, params, horizon_days=config.HORIZON_DAYS),
@@ -58,7 +60,7 @@ def build_snapshot():
     candidate_results = []
     for ticker in candidates:
         try:
-            result = kelly.run(ticker)
+            result = kelly.run(ticker, portfolio=portfolio, params=params, risk_free_rate=risk_free_rate)
             candidate_results.append({"ticker": ticker.upper(), **result})
         except Exception as e:
             candidate_results.append({"ticker": ticker.upper(), "error": str(e)})
@@ -99,6 +101,13 @@ def main():
 
     print("Running the full simulation for the portfolio and every candidate...")
     snapshot = build_snapshot()
+
+    failed = [c for c in snapshot["candidates"] if "error" in c]
+    for c in failed:
+        print(f"Could not size {c['ticker']}: {c['error']}")
+    if failed and len(failed) == len(snapshot["candidates"]):
+        print("Every candidate failed, so nothing was published and the last report was kept.")
+        sys.exit(1)
 
     headers = publish_headers()
 

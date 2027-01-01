@@ -112,17 +112,18 @@ def validate_with_stress_test(sizing_result, weights, total_value, params, candi
     }
 
 
-def run(candidate, holdings_path=None, params_path=None, fraction=None):
+def run(candidate, holdings_path=None, params_path=None, fraction=None, portfolio=None, params=None, risk_free_rate=None):
     candidate = candidate.upper()
-    holdings = stress_test.load_holdings(holdings_path)
-    weights, prices, total_value = stress_test.portfolio_weights(holdings)
-    params = data.load_params(params_path)
+    if portfolio is None:
+        portfolio = stress_test.portfolio_weights(stress_test.load_holdings(holdings_path))
+    weights, prices, total_value = portfolio
+    params = params or data.load_params(params_path)
 
     if candidate not in params["per_ticker"]:
         raise ValueError(f"{candidate} not in calibrated params - run data.calibrate_universe with it included first")
 
-    sizing = size_candidate(candidate, weights, total_value, params, fraction)
-    candidate_price = data.latest_price(candidate)
+    sizing = size_candidate(candidate, weights, total_value, params, fraction, risk_free_rate)
+    candidate_price = prices.get(candidate) or data.latest_price(candidate)
     validation = validate_with_stress_test(sizing, weights, total_value, params, candidate_price)
 
     return {"sizing": sizing, "validation": validation}

@@ -22,8 +22,8 @@ def portfolio_weights(holdings):
     for h in holdings:
         values[h["ticker"]] += h["shares"] * prices[h["ticker"]]
     total = sum(values.values())
-    if total <= 0:
-        raise ValueError("Portfolio total value is zero or negative - check share counts in holdings.json.")
+    if not np.isfinite(total) or total <= 0:
+        raise ValueError("Portfolio total value must be a number above zero - check share counts in holdings.json.")
     weights = {t: v / total for t, v in values.items()}
     return weights, prices, total
 
@@ -164,7 +164,7 @@ def run_stress_test(weights, params, horizon_days=None, n_paths=None, n_seeds=No
     n_paths = n_paths or config.N_SIMULATION_PATHS
     n_seeds = n_seeds or config.N_SIMULATION_SEEDS
 
-    tickers = list(weights.keys())
+    tickers = [t for t, w in weights.items() if w != 0]
     require_ticker_coverage(tickers, params)
     weights_vec = np.array([weights[t] for t in tickers])
     inputs = build_seed_invariant_inputs(tickers, params, horizon_days)
