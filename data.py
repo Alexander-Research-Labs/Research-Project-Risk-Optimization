@@ -96,7 +96,11 @@ def daily_returns(prices_by_ticker):
 
 
 def latest_price(ticker):
-    return float(fetch_prices(ticker, force=True).iloc[-1])
+    prices = fetch_prices(ticker, force=True)
+    age = (date.today() - prices.index[-1].date()).days
+    if age > config.STALE_AFTER_DAYS:
+        print(f"WARNING: the newest price for {ticker} is {age} days old, so it may be halted or delisted", file=sys.stderr)
+    return float(prices.iloc[-1])
 
 
 def detect_jumps(returns):
@@ -280,4 +284,9 @@ def save_params(params, path=None):
 def load_params(path=None):
     path = path or config.PARAMS_CACHE_PATH
     with open(path) as f:
-        return json.load(f)
+        params = json.load(f)
+    age = (date.today() - date.fromisoformat(params["calibrated_at"])).days if params.get("calibrated_at") else None
+    if age is not None and age > config.STALE_AFTER_DAYS:
+        print(f"WARNING: the calibration is {age} days old, so today's volatility is not in it. "
+              f"Run setup_portfolio.py to refresh it.", file=sys.stderr)
+    return params

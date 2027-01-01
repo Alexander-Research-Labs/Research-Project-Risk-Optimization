@@ -26,6 +26,8 @@ KELLY_FRACTION = 0.5
 KELLY_MAX_F = 0.25
 RISK_FREE_RATE_FALLBACK = 0.04
 
+STALE_AFTER_DAYS = 7
+
 HOLDINGS_PATH = "holdings.json"
 CANDIDATES_PATH = "candidates.json"
 PRICE_CACHE_DIR = "state/prices"
