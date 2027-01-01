@@ -32,7 +32,7 @@ def run_backtest(holdings_path=None, years=None, step_days=None, n_paths=None, n
     weights_vec = np.array([weights[t] for t in tickers])
 
     prices_by_ticker = data.fetch_prices_batch(tickers)
-    returns_by_ticker = {t: data.log_returns(prices_by_ticker[t]) for t in tickers}
+    returns_by_ticker = data.daily_returns(prices_by_ticker)
     aligned_index = data.common_index(returns_by_ticker)
 
     cutoff = aligned_index[-1] - pd.Timedelta(days=int(years * 365.25))
@@ -66,8 +66,7 @@ def run_backtest(holdings_path=None, years=None, step_days=None, n_paths=None, n
             for seed in range(n_seeds)
         ])
 
-        actual_log_returns = np.array([returns_by_ticker[t].reindex(future_idx).sum() for t in tickers])
-        actual_simple_returns = np.exp(actual_log_returns) - 1
+        actual_simple_returns = np.array([prices_by_ticker[t][future_idx[-1]] / prices_by_ticker[t][as_of] - 1 for t in tickers])
         actual_portfolio_return = float(np.dot(weights_vec, actual_simple_returns))
 
         for c in config.VAR_CONFIDENCE_LEVELS:

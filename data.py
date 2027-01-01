@@ -77,8 +77,22 @@ def common_index(series_dict):
     return idx
 
 
-def log_returns(prices):
+def trading_calendar(prices_by_ticker):
+    series = list(prices_by_ticker.values())
+    days = pd.DatetimeIndex(sorted(set().union(*(p.index for p in series))))
+    traded = sum(days.isin(p.index).astype(int) for p in series)
+    listed = sum(((days >= p.index[0]) & (days <= p.index[-1])).astype(int) for p in series)
+    return days[traded * 2 > listed]
+
+
+def log_returns(prices, calendar):
+    prices = prices.reindex(calendar[(calendar >= prices.index[0]) & (calendar <= prices.index[-1])])
     return np.log(prices / prices.shift(1)).dropna()
+
+
+def daily_returns(prices_by_ticker):
+    calendar = trading_calendar(prices_by_ticker)
+    return {t: log_returns(p, calendar) for t, p in prices_by_ticker.items()}
 
 
 def latest_price(ticker):
@@ -246,7 +260,7 @@ def calibrate_from_returns(returns_by_ticker, tickers):
 
 def calibrate_universe(tickers):
     prices_by_ticker = fetch_prices_batch(tickers)
-    returns_by_ticker = {t: log_returns(prices_by_ticker[t]) for t in tickers}
+    returns_by_ticker = daily_returns(prices_by_ticker)
     shared_days = len(common_index(returns_by_ticker))
     longest = max(len(r) for r in returns_by_ticker.values())
     if shared_days < 0.8 * longest:
